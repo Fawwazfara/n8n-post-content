@@ -1,0 +1,749 @@
+{
+  "name": "TabooToon - Master Auto Upload (YT + IG + TikTok)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 19,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Daily 19:00 WIB",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 120],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "queue"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Read Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [240, 220]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tokens"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Read Tokens",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "executeOnce": true,
+      "position": [460, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Grab all rows from Queue and Tokens (executeOnce safely via $items)\nconst queueRows = $('Read Queue').all().map(i => i.json);\nconst tokenRows = $('Read Tokens').all().map(i => i.json);\n\nconst norm = v => String(v ?? '').trim().toUpperCase();\n\n// Pick the first episode that still has at least one platform PENDING\nconst next = queueRows.find(r =>\n  norm(r.YT_Status) === 'PENDING' ||\n  norm(r.IG_Status) === 'PENDING' ||\n  norm(r.TT_Status) === 'PENDING'\n);\n\nif (!next) {\n  // Nothing pending -> clean no-op execution\n  return [];\n}\n\nconst findToken = name => tokenRows.find(t => String(t.Platform ?? '').trim().toLowerCase() === name) || {};\nconst tt = findToken('tiktok');\nconst ig = findToken('instagram');\n\nreturn [\n  {\n    json: {\n      Episode: String(next.Episode ?? '').trim(),\n      DriveFile_EN: String(next.DriveFile_EN ?? '').trim(),\n      DriveFile_ID: String(next.DriveFile_ID ?? '').trim(),\n      YT_Title: String(next.YT_Title ?? '').trim(),\n      YT_Description: String(next.YT_Description ?? '').trim(),\n      YT_Tags: String(next.YT_Tags ?? '').trim(),\n      YT_Privacy: String(next.YT_Privacy ?? 'private').trim().toLowerCase(),\n      IG_TT_Caption: String(next.IG_TT_Caption ?? '').trim(),\n      Thumb_ID: String(next.Thumb_ID ?? '').trim(),\n      ytNeeded: norm(next.YT_Status) === 'PENDING' && Boolean(next.DriveFile_EN),\n      igNeeded: norm(next.IG_Status) === 'PENDING' && Boolean(next.DriveFile_ID) && Boolean(ig.access_token),\n      ttNeeded: norm(next.TT_Status) === 'PENDING' && Boolean(next.DriveFile_ID) && Boolean(tt.refresh_token),\n      igAccountId: String(ig.account_id ?? '').trim(),\n      igAccessToken: String(ig.access_token ?? '').trim(),\n      ttClientKey: String(tt.app_key ?? '').trim(),\n      ttClientSecret: String(tt.app_secret ?? '').trim(),\n      ttRefreshToken: String(tt.refresh_token ?? '').trim()\n    }\n  }\n];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Pick Next Pending",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "executeOnce": true,
+      "position": [680, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-yt",
+              "leftValue": "={{ $json.ytNeeded }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "If YT Needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [920, -40]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "={{ $json.DriveFile_EN }}",
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "",
+            "cachedResultName": "Select TabooToon-video"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Search YT Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1160, -40]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Download YT Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1380, -40]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Pick Next Pending').item.json.YT_Title }}",
+        "regionCode": "US",
+        "categoryId": "27",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Pick Next Pending').item.json.YT_Description }}",
+          "privacyStatus": "={{ $('Pick Next Pending').item.json.YT_Privacy }}",
+          "tags": "={{ $('Pick Next Pending').item.json.YT_Tags }}",
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Upload YouTube Short",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1600, -40]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Episode": "={{ $('Pick Next Pending').item.json.Episode }}",
+            "YT_Status": "UPLOADED",
+            "YT_URL": "=https://youtube.com/shorts/{{ $json.uploadId }}"
+          },
+          "matchingColumns": ["Episode"]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Mark YT Uploaded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1820, -40]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-ig",
+              "leftValue": "={{ $json.igNeeded }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "If IG Needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [920, 220]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "={{ $json.DriveFile_ID }}",
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "",
+            "cachedResultName": "Select TabooToon-video"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "name": "Search IG Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1160, 220]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "name": "Download IG Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1380, 220]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/{{ $('Pick Next Pending').item.json.DriveFile_ID }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000014",
+      "name": "Save IG Temp MP4",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [1600, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $('Pick Next Pending').item.json.igAccountId }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ media_type: 'REELS', video_url: 'https://<your-domain>/media/' + $('Pick Next Pending').item.json.DriveFile_ID, ...($('Pick Next Pending').item.json.Thumb_ID ? { cover_url: 'https://<your-domain>/media/' + $('Pick Next Pending').item.json.Thumb_ID } : {}), caption: $('Pick Next Pending').item.json.IG_TT_Caption, share_to_feed: true, access_token: $('Pick Next Pending').item.json.igAccessToken }) }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000015",
+      "name": "IG Create Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2700, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-ig-thumb",
+              "leftValue": "={{ Boolean($('Pick Next Pending').item.json.Thumb_ID) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000027",
+      "name": "If IG Thumb Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1820, 220]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "={{ $('Pick Next Pending').item.json.Thumb_ID }}",
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "",
+            "cachedResultName": "Select TabooToon-video"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000028",
+      "name": "Search IG Thumb",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [2040, 140]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000029",
+      "name": "Download IG Thumb",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [2260, 140]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/{{ $('Pick Next Pending').item.json.Thumb_ID }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000030",
+      "name": "Save IG Temp Thumb",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [2480, 140]
+    },
+    {
+      "parameters": {
+        "amount": 50,
+        "unit": "seconds"
+      },
+      "id": "a1000000-0000-4000-8000-000000000016",
+      "name": "IG Wait Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2920, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $('Pick Next Pending').item.json.igAccountId }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $('IG Create Container').item.json.id, access_token: $('Pick Next Pending').item.json.igAccessToken }) }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000017",
+      "name": "IG Publish Reel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3140, 220]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Episode": "={{ $('Pick Next Pending').item.json.Episode }}",
+            "IG_Status": "UPLOADED",
+            "IG_MediaID": "={{ $json.id }}"
+          },
+          "matchingColumns": ["Episode"]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000018",
+      "name": "Mark IG Uploaded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [3360, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-tt",
+              "leftValue": "={{ $json.ttNeeded }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000019",
+      "name": "If TT Needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [920, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $json.ttClientKey }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $json.ttClientSecret }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "={{ $json.ttRefreshToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000020",
+      "name": "Refresh TikTok Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 480]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "tokens"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Platform": "tiktok",
+            "refresh_token": "={{ $json.refresh_token }}",
+            "access_token": "={{ $json.access_token }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": ["Platform"]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000021",
+      "name": "Save New TT Token",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1380, 480]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "={{ $('Pick Next Pending').item.json.DriveFile_ID }}",
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "",
+            "cachedResultName": "Select TabooToon-video"
+          }
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000022",
+      "name": "Search TT Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1600, 480]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000023",
+      "name": "Download TT Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1820, 480]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/{{ $('Pick Next Pending').item.json.DriveFile_ID }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000024",
+      "name": "Save TT Temp MP4",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [2040, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Refresh TikTok Token').item.json.access_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=UTF-8"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source_info: { source: 'PULL_FROM_URL', video_url: 'https://<your-domain>/media/' + $('Pick Next Pending').item.json.DriveFile_ID } }) }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000025",
+      "name": "TikTok Inbox Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2260, 480]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select TabooToon - Auto Upload"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Episode": "={{ $('Pick Next Pending').item.json.Episode }}",
+            "TT_Status": "UPLOADED",
+            "TT_PublishID": "={{ $json.data.publish_id }}"
+          },
+          "matchingColumns": ["Episode"]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000026",
+      "name": "Mark TT Uploaded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2480, 480]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Read Queue", "type": "main", "index": 0 }]]
+    },
+    "Daily 19:00 WIB": {
+      "main": [[{ "node": "Read Queue", "type": "main", "index": 0 }]]
+    },
+    "Read Queue": {
+      "main": [[{ "node": "Read Tokens", "type": "main", "index": 0 }]]
+    },
+    "Read Tokens": {
+      "main": [[{ "node": "Pick Next Pending", "type": "main", "index": 0 }]]
+    },
+    "Pick Next Pending": {
+      "main": [
+        [
+          { "node": "If YT Needed", "type": "main", "index": 0 },
+          { "node": "If IG Needed", "type": "main", "index": 0 },
+          { "node": "If TT Needed", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "If YT Needed": {
+      "main": [[{ "node": "Search YT Video", "type": "main", "index": 0 }], []]
+    },
+    "Search YT Video": {
+      "main": [[{ "node": "Download YT Video", "type": "main", "index": 0 }]]
+    },
+    "Download YT Video": {
+      "main": [[{ "node": "Upload YouTube Short", "type": "main", "index": 0 }]]
+    },
+    "Upload YouTube Short": {
+      "main": [[{ "node": "Mark YT Uploaded", "type": "main", "index": 0 }]]
+    },
+    "If IG Needed": {
+      "main": [[{ "node": "Search IG Video", "type": "main", "index": 0 }], []]
+    },
+    "Search IG Video": {
+      "main": [[{ "node": "Download IG Video", "type": "main", "index": 0 }]]
+    },
+    "Download IG Video": {
+      "main": [[{ "node": "Save IG Temp MP4", "type": "main", "index": 0 }]]
+    },
+    "Save IG Temp MP4": {
+      "main": [[{ "node": "If IG Thumb Exists", "type": "main", "index": 0 }]]
+    },
+    "If IG Thumb Exists": {
+      "main": [
+        [{ "node": "Search IG Thumb", "type": "main", "index": 0 }],
+        [{ "node": "IG Create Container", "type": "main", "index": 0 }]
+      ]
+    },
+    "Search IG Thumb": {
+      "main": [[{ "node": "Download IG Thumb", "type": "main", "index": 0 }]]
+    },
+    "Download IG Thumb": {
+      "main": [[{ "node": "Save IG Temp Thumb", "type": "main", "index": 0 }]]
+    },
+    "Save IG Temp Thumb": {
+      "main": [[{ "node": "IG Create Container", "type": "main", "index": 0 }]]
+    },
+    "IG Create Container": {
+      "main": [[{ "node": "IG Wait Processing", "type": "main", "index": 0 }]]
+    },
+    "IG Wait Processing": {
+      "main": [[{ "node": "IG Publish Reel", "type": "main", "index": 0 }]]
+    },
+    "IG Publish Reel": {
+      "main": [[{ "node": "Mark IG Uploaded", "type": "main", "index": 0 }]]
+    },
+    "If TT Needed": {
+      "main": [[{ "node": "Refresh TikTok Token", "type": "main", "index": 0 }], []]
+    },
+    "Refresh TikTok Token": {
+      "main": [[{ "node": "Save New TT Token", "type": "main", "index": 0 }]]
+    },
+    "Save New TT Token": {
+      "main": [[{ "node": "Search TT Video", "type": "main", "index": 0 }]]
+    },
+    "Search TT Video": {
+      "main": [[{ "node": "Download TT Video", "type": "main", "index": 0 }]]
+    },
+    "Download TT Video": {
+      "main": [[{ "node": "Save TT Temp MP4", "type": "main", "index": 0 }]]
+    },
+    "Save TT Temp MP4": {
+      "main": [[{ "node": "TikTok Inbox Upload", "type": "main", "index": 0 }]]
+    },
+    "TikTok Inbox Upload": {
+      "main": [[{ "node": "Mark TT Uploaded", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  }
+}

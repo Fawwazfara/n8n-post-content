@@ -1,0 +1,10 @@
+docker-compose.yml
+Caddyfile
+videos/
+portfolio-kit/
+*.env
+.env
+*.pem
+*.key
+tiktok*.txt
+*token*.json
